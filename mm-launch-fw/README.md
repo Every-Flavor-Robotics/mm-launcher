@@ -246,6 +246,34 @@ three.js loads from the jsDelivr CDN, the same as the style guide's examples, so
 7. Stand the robot where it will work and run `imu level`, then `save`.
 8. With the wheel at speed, `fire`.
 
+## On a PACE RACER instead (sensorless flywheel prototype)
+
+For shooting tests before the MotorGo Axis, the XTI-3674 can run on a PACE RACER (ESP32-S3 + DRV8353, phase-current shunts) with no encoder. That firmware lives in pace-racer-fw, branch `alexchunlin/mm-flywheel`, as a build of its `atos-drive` app:
+
+```
+cd pace-racer-fw/components/pace-racer-board/atos-drive
+idf.py -B build-mm12 -DATOS_MOTOR=xti3674 -DATOS_VBUS=12 build      # bus = Rigol 6 + 6 V in series
+PYTHONPATH=managed_components/espp__ota/python python -m espp_ota flash --pid 0x0d41 -q build-mm12/pace_racer_atos_drive.bin
+```
+
+The same `web/launcher.html` drives it. The panel accepts both USB PIDs (0x0d50 MotorGo, 0x0d41 racer), reads `"board":"pace-racer"` from `@status`/`@cfg`, hides the turret, fire, encoder and IMU controls, and shows a **Sensorless start** panel plus q-current and observer-flux tiles.
+
+What differs from the MotorGo build:
+
+- **Spin-up.** `fw spin <rpm>` drags the wheel with I/f (`if_amps`, `if_ramp`) to 1.25 x the handoff speed. Once the flux observer locks (`engage`), the speed loop ramps to the setpoint with `amps` as its torque ceiling. Setpoints under `engage` are refused. A start that never hands off ends in `NO_LOCK`.
+- **Stopping.** `stop` and `fw stop` command zero torque on the observer. The wheel coasts and its speed stays tracked down to `revert`, then the bridge goes Hi-Z. Nothing brakes (`regen` 0), because the bench supply can't sink the wheel's energy. During the Hi-Z coast, rpm shows `?`, and a restart is refused until the measured coast-down says the wheel has stopped.
+- **State.** State 7 is "Coasting". Faults latch until `clear`: OVERCURRENT, DRV, OVERTEMP, SAMPLER, FLUX_LOST, TORQUE_CEILING, NO_LOCK, LOST_LOCK, OVERSPEED, WATCHDOG, STOPPED.
+- **Telemetry.** `rpm_set rpm uq state iq iqref id ud flux_mwb rpm_est rpm_if aerr t_max`.
+- **Console.** The racer's own commands still work underneath: `rl`, `mi`, `s`, `lim`, `vds`, `clr`.
+- **Direction.** Forward only. If the wheel spins the wrong way, swap two motor leads.
+
+Bring-up order (R and L in the build are placeholders, and λ comes from the 1900 KV rating):
+
+1. `rl 0.3` measures R and L.
+2. `fw open 1500` spins the wheel on I/f. Read the Observer flux tile: with the right λ it sits near 100 %. Then `fw stop`.
+3. Enter R, L and λ in the Sensorless start panel, press Apply, then Save to NVS.
+4. `fw spin 2500`. Watch the state go Spin-up, then At speed, with `aerr` near 0. If it ends in NO_LOCK, lower `floor` (it must sit under the wheel's drag current) or move `engage`.
+
 ## Why not the existing code
 
 - **WebUSB, OTA, telemetry, console:** `main/demo_link.hpp` is pace-racer's `DemoLink`, copied with one change (a manufacturer field). The panel's framing, WebUSB transport and OTA flow are lifted from pace-racer's `dashboard.html`.
@@ -258,4 +286,5 @@ three.js loads from the jsDelivr CDN, the same as the style guide's examples, so
 - **Tip guard:** this uses the MotorGo Axis BSP's own `initialize_imu()` and espp's `Lsm6dso` driver. The only new code is the angle and hysteresis logic in `tip_guard.hpp`.
 - **Gamepad:** this is the browser's standard Gamepad API. The only new code is the mapping in `web/gamepad.js`, which feeds the panel's existing aim throttle and Fire button.
 - **Live model:** this is the style guide's `ax-three.js` (`axScene`, with its STL loading and hover picking). The meshes come straight from the v2 `.blend`, so the robot isn't modelled a second time.
+- **PACE RACER build:** this is the racer's own `atos-drive` sensorless path (sampler, flux observer, I/f-to-observer handoff, gentle stop), which already ran the drone outrunner at 12 V. The only new code is the launcher dialect (`mm_launcher.hpp`, about 600 lines). The shared changes are a regen cap, a settable CONVERGE floor, and a zero-target stop. Porting the observer into this MotorGo firmware wouldn't help: the MotorGo Axis has no current sensing, and the observer needs measured current.
 - **Hiwonder controller board:** neither espp nor any repo on this machine has a driver for it. `components/hiwonder_bus` follows the transport-injection pattern of espp's `Basicmicro`.

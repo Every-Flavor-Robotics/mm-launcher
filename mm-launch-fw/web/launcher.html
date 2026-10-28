@@ -46,6 +46,11 @@
   #view3d { height: 460px; }
   .view-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
   @media (max-width: 980px) { .two, .three { grid-template-columns: 1fr; } }
+  /* The board in @status/@cfg picks the UI: the MotorGo Axis has the turret, the
+     encoder and the IMU; the PACE RACER build is a sensorless flywheel only. */
+  body:not([data-board="pace-racer"]) .racer-only, body[data-board="pace-racer"] .mg-only { display: none !important; }
+  body[data-board="pace-racer"] .three { grid-template-columns: 1fr 1fr; }
+  body[data-board="pace-racer"] .two:has(#rpmChart) { grid-template-columns: 1fr; }
 </style>
 </head>
 <body class="ax">
@@ -66,10 +71,12 @@
     <div class="ax-tile"><div class="ax-label">Flywheel speed</div><div class="ax-value" id="tRpm">0<small>rpm</small></div><div class="ax-sub" id="tRpmSub">encoder, filtered</div></div>
     <div class="ax-tile"><div class="ax-label">Setpoint</div><div class="ax-value" id="tSet">0<small>rpm</small></div><div class="ax-sub">ramped</div></div>
     <div class="ax-tile"><div class="ax-label">q-axis voltage</div><div class="ax-value" id="tUq">0.00<small>V</small></div><div class="ax-sub" id="tVlim">limit ?</div></div>
-    <div class="ax-tile"><div class="ax-label">Servo supply</div><div class="ax-value" id="tSv">0.0<small>V</small></div><div class="ax-sub">controller board input</div></div>
+    <div class="ax-tile mg-only"><div class="ax-label">Servo supply</div><div class="ax-value" id="tSv">0.0<small>V</small></div><div class="ax-sub">controller board input</div></div>
+    <div class="ax-tile racer-only"><div class="ax-label">q current</div><div class="ax-value" id="tIq">0.00<small>A</small></div><div class="ax-sub" id="tIqSub">measured, torque axis</div></div>
+    <div class="ax-tile racer-only"><div class="ax-label">Observer flux</div><div class="ax-value" id="tFlux">?<small>mWb</small></div><div class="ax-sub" id="tFluxSub">locks near λ</div></div>
     <div class="ax-tile"><div class="ax-label">State</div><div class="ax-value" id="tState" style="font-size:22px;line-height:32px">Off</div><div class="ax-sub"><span class="ax-status" id="tStateSq">Off</span></div></div>
-    <div class="ax-tile"><div class="ax-label">Shots</div><div class="ax-value" id="tShots">0</div><div class="ax-sub">since boot</div></div>
-    <div class="ax-tile"><div class="ax-label">Base tilt</div><div class="ax-value" id="tTilt">?<small>°</small></div><div class="ax-sub"><span class="ax-status" id="tTipSq">No IMU data</span></div></div>
+    <div class="ax-tile mg-only"><div class="ax-label">Shots</div><div class="ax-value" id="tShots">0</div><div class="ax-sub">since boot</div></div>
+    <div class="ax-tile mg-only"><div class="ax-label">Base tilt</div><div class="ax-value" id="tTilt">?<small>°</small></div><div class="ax-sub"><span class="ax-status" id="tTipSq">No IMU data</span></div></div>
   </section>
 
   <section class="ax-grid">
@@ -84,20 +91,21 @@
   <section class="ax-grid three">
     <div class="ax-panel" id="fwPanel">
       <h2>Flywheel</h2>
-      <div class="ax-cap">XTI-3674 on motor channel 1, voltage-mode FOC</div>
+      <div class="ax-cap mg-only">XTI-3674 on motor channel 1, voltage-mode FOC</div>
+      <div class="ax-cap racer-only">XTI-3674 on a PACE RACER, sensorless: I/f start, then the flux observer's speed loop. Stops coast; nothing brakes.</div>
       <div class="slider"><span class="ax-label">Setpoint</span><input type="range" class="ax-range" id="rpmRange" min="0" max="7000" step="100" value="3000"><input class="ax-input num" id="rpmIn" type="number" min="0" max="7000" step="100" value="3000"></div>
       <div class="row">
         <button class="ax-btn primary" id="spinBtn" data-fx="sparks" disabled>Spin up</button>
         <button class="ax-btn" id="spinDownBtn" disabled>Spin down</button>
-        <button class="ax-btn" id="openBtn" disabled title="Open loop at the fw vopen voltage (rig step B4)">Open loop</button>
+        <button class="ax-btn" id="openBtn" disabled title="Open loop at the fw vopen voltage (rig step B4). On the PACE RACER: I/f only, no observer handoff, capped at 3000 rpm, for reading lambda.">Open loop</button>
       </div>
-      <div class="row">
+      <div class="row mg-only">
         <button class="ax-btn" id="calBtn" disabled title="Sensor direction, pole pairs and electrical zero (rig step B3)">Calibrate</button>
         <button class="ax-btn" id="encBtn" disabled title="1 s encoder sample with the motor off (rig step B2)">Check encoder</button>
         <span class="readout" id="encOut">No encoder check yet.</span>
       </div>
-      <div class="row"><span class="ax-label">kp V·s/rad</span><input class="ax-input num" id="gKp" type="number" step="0.01" value="0.1"><span class="ax-label">ki V/rad</span><input class="ax-input num" id="gKi" type="number" step="0.1" value="2"></div>
-      <div class="row"><span class="ax-label">Tf s</span><input class="ax-input num" id="gTf" type="number" step="0.001" value="0.01"><span class="ax-label">vlim V</span><input class="ax-input num" id="gVlim" type="number" step="0.1" value="4"></div>
+      <div class="row"><span class="ax-label" id="gKpLab">kp V·s/rad</span><input class="ax-input num" id="gKp" type="number" step="0.01" value="0.1"><span class="ax-label" id="gKiLab">ki V/rad</span><input class="ax-input num" id="gKi" type="number" step="0.1" value="2"></div>
+      <div class="row"><span class="ax-label mg-only">Tf s</span><input class="ax-input num mg-only" id="gTf" type="number" step="0.001" value="0.01"><span class="ax-label">vlim V</span><input class="ax-input num" id="gVlim" type="number" step="0.1" value="4"></div>
       <div class="row"><span class="ax-label">Ramp rpm/s</span><input class="ax-input num" id="gRamp" type="number" step="100" value="3000"><span class="ax-label">At-speed ±rpm</span><input class="ax-input num" id="gTol" type="number" step="10" value="150"></div>
       <div class="row">
         <button class="ax-btn" id="applyBtn" disabled>Apply</button>
@@ -106,7 +114,19 @@
       </div>
     </div>
 
-    <div class="ax-panel">
+    <div class="ax-panel racer-only" id="slPanel">
+      <h2>Sensorless start</h2>
+      <div class="ax-cap">I/f drags the wheel up to the handoff speed, then the flux observer takes over. Apply sends these live; Save to NVS keeps them.</div>
+      <div class="row"><span class="ax-label">Run A</span><input class="ax-input num" id="sAmps" type="number" step="0.5" value="5" title="Torque ceiling on the observer"><span class="ax-label">I/f A</span><input class="ax-input num" id="sIfAmps" type="number" step="0.5" value="3" title="Start current"></div>
+      <div class="row"><span class="ax-label">Engage rpm</span><input class="ax-input num" id="sEngage" type="number" step="50" value="1500"><span class="ax-label">Revert rpm</span><input class="ax-input num" id="sRevert" type="number" step="50" value="1000"></div>
+      <div class="row"><span class="ax-label">I/f rpm/s</span><input class="ax-input num" id="sIfRamp" type="number" step="50" value="600"><span class="ax-label">Floor A</span><input class="ax-input num" id="sFloor" type="number" step="0.01" value="0.05" title="CONVERGE decays iq to this; keep it at or under the wheel's drag current"></div>
+      <div class="row"><span class="ax-label">R mΩ</span><input class="ax-input num" id="sR" type="number" step="0.5" value="15"><span class="ax-label">L µH</span><input class="ax-input num" id="sL" type="number" step="0.5" value="8"></div>
+      <div class="row"><span class="ax-label">λ mWb</span><input class="ax-input num" id="sLam" type="number" step="0.01" value="1.45"><button class="ax-btn" id="slApplyBtn" disabled>Apply</button></div>
+      <div class="hint">Bring-up: <b>rl 0.3</b> in the console measures R and L. <b>Open loop</b> at 1500 rpm, then read λ off the Observer flux tile. A start that never hands off ends in NO_LOCK.</div>
+      <div class="readout" id="slOut" style="margin-top:10px">No observer data yet.</div>
+    </div>
+
+    <div class="ax-panel mg-only">
       <h2>Aim</h2>
       <div class="ax-cap">Pan ±90°, tilt 0 to 45°. Moves on release and at 10 Hz while dragging.</div>
       <div class="slider"><span class="ax-label">Pan</span><input type="range" class="ax-range" id="panRange" min="-90" max="90" step="1" value="0"><input class="ax-input num" id="panIn" type="number" min="-90" max="90" step="1" value="0"></div>
@@ -121,7 +141,7 @@
       </div>
     </div>
 
-    <div class="ax-panel">
+    <div class="ax-panel mg-only">
       <h2>Fire</h2>
       <div class="ax-cap">Enabled only when the flywheel is at speed</div>
       <div class="row"><span class="ax-label">Shots</span><input class="ax-input num" id="fireN" type="number" min="1" max="20" step="1" value="1"><button class="ax-btn primary" id="fireBtn" disabled>Fire</button></div>
@@ -139,11 +159,11 @@
   <section class="ax-grid two">
     <div class="ax-panel">
       <h2>Flywheel speed</h2>
-      <div class="ax-cap">Encoder rpm and ramped setpoint, last 10 s</div>
+      <div class="ax-cap" id="rpmCap">Encoder rpm and ramped setpoint, last 10 s</div>
       <div class="ax-legend"><span style="--c:var(--ax-s1)">rpm</span><span style="--c:var(--ax-s2)">rpm_set</span></div>
       <svg id="rpmChart"></svg>
     </div>
-    <div class="ax-panel">
+    <div class="ax-panel mg-only">
       <h2>Pan and tilt</h2>
       <div class="ax-cap">Commanded and read-back joint angles, last 10 s. Read-back arrives at the servo poll rate.</div>
       <div class="ax-legend"><span style="--c:var(--ax-s1)">pan_cmd</span><span style="--c:var(--ax-s2)">pan</span><span style="--c:var(--ax-s3)">tilt_cmd</span><span style="--c:var(--ax-s4)">tilt</span></div>
@@ -153,6 +173,7 @@
 
   <section class="ax-grid two">
     <div class="ax-panel">
+      <div class="mg-only">
       <h2>Servos</h2>
       <div class="ax-cap">Unload a joint, place it by hand, then Zero stores that position as 0°</div>
       <table class="joints">
@@ -165,7 +186,9 @@
       </table>
       <div class="row"><button class="ax-btn" id="servoReadBtn" disabled>Read servos</button><button class="ax-btn" id="unloadAllBtn" disabled>Unload all</button><button class="ax-btn" id="vbatBtn" disabled>Read supply</button></div>
       <div class="row"><button class="ax-btn" id="levelBtn" disabled title="Store the current base orientation as level (imu level), then Save to NVS">Level here</button><button class="ax-btn" id="guardBtn" disabled>Tip guard on</button><span class="readout" id="imuOut">Tip guard: no IMU data yet.</span></div>
-      <h2 style="margin-top:16px">Board status</h2>
+      </div>
+      <h2 class="mg-only" style="margin-top:16px">Board status</h2>
+      <h2 class="racer-only">Board status</h2>
       <table class="kv"><tbody id="statusRows"><tr><td colspan="2" class="empty">No status yet. Connect to a board.</td></tr></tbody></table>
     </div>
     <div class="ax-panel">
@@ -196,7 +219,9 @@
 <script>
 'use strict';
 // ---------------------------------------------------------------- stream_frame codec (from pace-racer dashboard.html)
-const USB_VID = 0x1209, USB_PID = 0x0d50;
+// MotorGo Axis build 0x0d50; PACE RACER build 0x0d41 (the racer's own PID, so its tools still find it).
+const USB_IDS = [{ vendorId: 0x1209, productId: 0x0d50 }, { vendorId: 0x1209, productId: 0x0d41 }];
+const isOurs = d => USB_IDS.some(f => f.vendorId === d.vendorId && f.productId === d.productId);
 const SF_HEADER = 9, SF_CRC = 4, SF_CORR = 2, SF_MAX_PAYLOAD = 4096;
 const SF_REQUEST = 0x10, SF_REPLY_BIT = 0x01, SF_CORR_BIT = 0x02;
 const CRC_T = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = (c & 1) ? ((c >>> 1) ^ 0xEDB88320) : (c >>> 1); t[i] = c >>> 0; } return t; })();
@@ -234,7 +259,7 @@ class SfParser {
 class UsbTransport {
   constructor(device) { this.device = device || null; this.iface = null; this.epIn = null; this.epOut = null; this.reading = false; }
   async open() {
-    if (!this.device) this.device = await navigator.usb.requestDevice({ filters: [{ vendorId: USB_VID, productId: USB_PID }] });
+    if (!this.device) this.device = await navigator.usb.requestDevice({ filters: USB_IDS });
     await this.device.open();
     if (this.device.configuration === null) await this.device.selectConfiguration(1);
     let found = null;
@@ -384,7 +409,27 @@ function pick(obj, names) {
   return undefined;
 }
 function setIf(id, v) { if (v !== undefined && v !== null && document.activeElement !== $(id)) $(id).value = v; }
+// Which board the panel is driving, from the "board" key of @status / @cfg.
+let board = 'motorgo';
+function setBoard(b) {
+  b = b || 'motorgo';
+  if (b === board) return;
+  board = b; document.body.dataset.board = b;
+  const racer = b === 'pace-racer';
+  $('gKpLab').textContent = racer ? 'kp A/rpm' : 'kp V·s/rad';
+  $('gKiLab').textContent = racer ? 'ki A/rpm·s' : 'ki V/rad';
+  $('rpmCap').textContent = racer ? 'Observer rpm (I/f drive rpm before the handoff) and ramped setpoint, last 10 s' : 'Encoder rpm and ramped setpoint, last 10 s';
+  $('tRpmSub').textContent = racer ? 'flux observer' : 'encoder, filtered';
+  refreshControls();
+}
 function onAt(kind, o) {
+  if ((kind === 'status' || kind === 'cfg') && typeof o.board === 'string') setBoard(o.board);
+  if (kind === 'cfg' && board === 'pace-racer') {
+    setIf('sAmps', o.amps); setIf('sIfAmps', o.if_amps); setIf('sEngage', o.engage); setIf('sRevert', o.revert);
+    setIf('sIfRamp', o.if_ramp); setIf('sFloor', o.floor); setIf('sLam', o.lambda_mwb);
+    if (typeof o.r_ohm === 'number') setIf('sR', +(o.r_ohm * 1000).toFixed(2));
+    setIf('sL', o.l_uh);
+  }
   if (kind === 'status') { kv($('statusRows'), o); onImu({ ok: o.imu, base_tilt: o.base_tilt, tipped: o.tipped, guard: o.tip_guard }); const vl = pick(o, ['vlim', 'v_lim']); if (vl !== undefined) $('tVlim').textContent = `limit ${vl} V`; }
   else if (kind === 'cfg') {
     kv($('cfgRows'), o);
@@ -472,7 +517,7 @@ function onTelemetry(f) {
   if (drop) samples.splice(0, drop);
 }
 const ch = name => { const i = channels.indexOf(name); return i < 0 || !tmLast ? NaN : tmLast.v[i]; };
-const STATE = [['Off', ''], ['Calibrating', 'warning'], ['Open loop', 'warning'], ['Spin-up', 'warning'], ['At speed', 'good'], ['Firing', 'good'], ['Fault', 'critical']];
+const STATE = [['Off', ''], ['Calibrating', 'warning'], ['Open loop', 'warning'], ['Spin-up', 'warning'], ['At speed', 'good'], ['Firing', 'good'], ['Fault', 'critical'], ['Coasting', 'warning']];
 function boardState() { const s = Math.round(ch('state')); return Number.isFinite(s) ? s : -1; }
 
 // Resample the last HIST_S seconds into N bins (sample-and-hold) for the charts.
@@ -535,9 +580,26 @@ function drawAimViz() {
   $('tiltViz').innerHTML = u;
 }
 let tipTripDeg = 20, imuTipped = false;
+// axSet tweens numbers; an unknown value (NaN) shows as '?' instead.
+function setNum(el, v, opts) {
+  if (Number.isFinite(v)) return axSet(el, v, opts);
+  const node = [...el.childNodes].find(n => n.nodeType === 3) || el.insertBefore(document.createTextNode(''), el.firstChild);
+  node.textContent = '?';
+}
 function refreshTiles() {
   if (!tmLast) return;
-  axSet($('tRpm'), Math.round(ch('rpm')));
+  setNum($('tRpm'), Math.round(ch('rpm')));
+  if (board === 'pace-racer') {
+    // Before the handoff the firmware shows the I/f drive frequency as rpm.
+    const fromIf = Math.abs(ch('rpm') - ch('rpm_if')) < 0.5 && Math.abs(ch('rpm') - ch('rpm_est')) > 0.5;
+    $('tRpmSub').textContent = !Number.isFinite(ch('rpm')) ? 'Hi-Z coast, speed unknown' : fromIf ? 'I/f drive frequency' : 'flux observer';
+    setNum($('tIq'), ch('iq'), { digits: 2 });
+    setNum($('tFlux'), ch('flux_mwb'), { digits: 3 });
+    const lam = +$('sLam').value, f = ch('flux_mwb');
+    $('tFluxSub').textContent = Number.isFinite(f) && lam > 0 ? `${(100 * f / lam).toFixed(0)} % of λ ${lam}` : 'locks near λ';
+    const f1 = (v, d) => Number.isFinite(v) ? v.toFixed(d) : '?';
+    $('slOut').innerHTML = `observer <b>${f1(ch('rpm_est'), 0)}</b> rpm · I/f <b>${f1(ch('rpm_if'), 0)}</b> rpm · angle err <b>${f1(ch('aerr'), 0)}°</b> · id <b>${f1(ch('id'), 2)}</b> A · board <b>${f1(ch('t_max'), 0)}</b> °C`;
+  }
   axSet($('tSet'), Math.round(ch('rpm_set')));
   axSet($('tUq'), ch('uq'), { digits: 2 });
   axSet($('tSv'), ch('servo_v'), { digits: 1 });
@@ -557,7 +619,7 @@ function refreshTiles() {
 // ---------------------------------------------------------------- control enable state
 function refreshControls() {
   const on = !!link && !busyFlow;
-  for (const id of ['spinBtn', 'spinDownBtn', 'openBtn', 'calBtn', 'encBtn', 'applyBtn', 'saveBtn', 'cfgBtn', 'centerBtn', 'servoReadBtn', 'unloadAllBtn', 'vbatBtn', 'feedApplyBtn', 'levelBtn', 'guardBtn', 'conIn', 'conBtn', 'resetBtn', 'stopBtn'])
+  for (const id of ['spinBtn', 'spinDownBtn', 'openBtn', 'calBtn', 'encBtn', 'applyBtn', 'slApplyBtn', 'saveBtn', 'cfgBtn', 'centerBtn', 'servoReadBtn', 'unloadAllBtn', 'vbatBtn', 'feedApplyBtn', 'levelBtn', 'guardBtn', 'conIn', 'conBtn', 'resetBtn', 'stopBtn'])
     if (!$(id).getAttribute('aria-busy')) $(id).disabled = id === 'stopBtn' ? !link : !on;
   document.querySelectorAll('[data-unload],[data-zero]').forEach(b => { if (!b.getAttribute('aria-busy')) b.disabled = !on; });
   const st = boardState();
@@ -634,7 +696,7 @@ async function reconnectAfterReboot(timeoutMs) {
   await new Promise(r => setTimeout(r, 2500));
   while (Date.now() < deadline) {
     try {
-      const devs = (await navigator.usb.getDevices()).filter(d => d.vendorId === USB_VID && d.productId === USB_PID);
+      const devs = (await navigator.usb.getDevices()).filter(isOurs);
       if (devs.length) { await connect(new UsbTransport(devs[0])); return true; }
     } catch (_) {}
     await new Promise(r => setTimeout(r, 1500));
@@ -680,10 +742,21 @@ $('encBtn').onclick = e => busyCmd(e.currentTarget, 'Sampling', 'fw enc 1', 4000
 $('applyBtn').onclick = async e => {
   axBusy(e.currentTarget, true, 'Applying');
   try {
-    await cmd(`fw gains ${+$('gKp').value} ${+$('gKi').value} ${+$('gTf').value}`);
+    await cmd(board === 'pace-racer' ? `fw gains ${+$('gKp').value} ${+$('gKi').value}` : `fw gains ${+$('gKp').value} ${+$('gKi').value} ${+$('gTf').value}`);
     await cmd(`fw vlim ${+$('gVlim').value}`);
-    await cmd(`fw ramp ${+$('gRamp').value}`);
+    await cmd(board === 'pace-racer' ? `fw ramp ${+$('gRamp').value} ${+$('sIfRamp').value}` : `fw ramp ${+$('gRamp').value}`);
     await cmd(`fw tol ${+$('gTol').value}`);
+    await cmd('cfg', 1500);
+  } catch (err) { conPrint('apply: ' + err.message, 'err'); }
+  finally { axBusy(e.currentTarget, false); refreshControls(); }
+};
+$('slApplyBtn').onclick = async e => {
+  axBusy(e.currentTarget, true, 'Applying');
+  try {
+    await cmd(`fw amps ${+$('sAmps').value} ${+$('sIfAmps').value}`);
+    await cmd(`fw ho ${+$('sEngage').value} ${+$('sRevert').value} 2 ${+$('sFloor').value}`);
+    await cmd(`fw ramp ${+$('gRamp').value} ${+$('sIfRamp').value}`);
+    await cmd(`fw motor ${+$('sR').value / 1000} ${+$('sL').value} ${+$('sLam').value}`);
     await cmd('cfg', 1500);
   } catch (err) { conPrint('apply: ' + err.message, 'err'); }
   finally { axBusy(e.currentTarget, false); refreshControls(); }
